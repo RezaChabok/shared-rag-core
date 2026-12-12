@@ -1,6 +1,7 @@
 import unittest
 
 from rag_core.chunking import chunk_text
+from rag_core.evaluation import evaluate_rankings, validate_dataset
 from rag_core.normalization import normalize_search_text
 from rag_core.retrieval import (
     build_fts5_query,
@@ -11,6 +12,68 @@ from rag_core.retrieval import (
 
 
 class SharedRAGCoreTests(unittest.TestCase):
+    def test_retrieval_metrics_cover_relevance_and_unanswerable_queries(self):
+        dataset = {
+            "dataset_id": "metrics-test",
+            "version": 1,
+            "documents": [{"id": item} for item in ("a", "b", "c", "x")],
+            "queries": [
+                {
+                    "id": "answerable",
+                    "text": "find a and b",
+                    "category": "lexical",
+                    "answerable": True,
+                    "relevant": {"a": 3, "b": 1, "c": 1},
+                },
+                {
+                    "id": "no-answer",
+                    "text": "missing evidence",
+                    "category": "insufficient_evidence",
+                    "answerable": False,
+                    "relevant": {},
+                },
+            ],
+        }
+
+        report = evaluate_rankings(
+            dataset,
+            {"answerable": ["x", "a", "a", "b"], "no-answer": []},
+            ks=(1, 2, 3, 4, 5),
+        )
+
+        metrics = report["metrics"]
+        self.assertEqual(metrics["recall@1"], 0.0)
+        self.assertAlmostEqual(metrics["recall@2"], 1 / 3)
+        self.assertAlmostEqual(metrics["recall@4"], 2 / 3)
+        self.assertEqual(metrics["mrr@2"], 0.5)
+        self.assertEqual(metrics["empty@1"], 1.0)
+        self.assertGreater(metrics["ndcg@2"], 0.0)
+        false_positive = evaluate_rankings(
+            dataset,
+            {"answerable": ["a"], "no-answer": ["x"]},
+            ks=(1,),
+        )
+        self.assertEqual(false_positive["metrics"]["empty@1"], 0.0)
+
+    def test_retrieval_dataset_rejects_mismatched_labels_and_rankings(self):
+        dataset = {
+            "dataset_id": "invalid-test",
+            "version": 1,
+            "documents": [{"id": "doc"}],
+            "queries": [{
+                "id": "q", "text": "query", "category": "lexical",
+                "answerable": False, "relevant": {"doc": 1},
+            }],
+        }
+
+        with self.assertRaises(ValueError):
+            validate_dataset(dataset)
+
+        dataset["queries"][0]["answerable"] = True
+        dataset["queries"][0]["relevant"] = {"doc": 1}
+        with self.assertRaises(ValueError):
+            evaluate_rankings(dataset, {})
+
     def test_normalization_unifies_arabic_persian_forms_and_zwnj(self):
         self.assertEqual(normalize_search_text("يک‌دور"), "یک دور")
 

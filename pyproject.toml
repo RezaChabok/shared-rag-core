@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shared-rag-core"
-version = "0.1.0"
+version = "0.1.1"
 description = "Lightweight shared retrieval primitives for local RAG projects"
 requires-python = ">=3.10"
 license = "MIT"

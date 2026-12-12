@@ -9,6 +9,7 @@
 - استخراج امن عبارت جست‌وجو و ساخت query لفظی FTS5
 - ادغام رتبه‌ها با Reciprocal Rank Fusion (RRF)، بدون مقایسهٔ نمره‌های ناسازگار
 - API جست‌وجوی ترکیبی با جست‌وجوی واژگانی اجباری و جست‌وجوی dense اختیاری
+- سنجش Recall@K، MRR@K، nDCG@K و نرخ خروجی خالی برای پرسش‌های بی‌پاسخ، بدون وابستگی تازه
 
 ## نصب
 
@@ -41,6 +42,24 @@ results = hybrid_search(
 ```
 
 بدون dense backend، مسیر فقط FTS5 است. با dense backend، RRF رتبه‌ها را ادغام می‌کند. کتابخانه، پایگاه‌داده، دسترسی کاربر، مدل embedding یا vector store را به پروژه تحمیل نمی‌کند.
+
+## ارزیابی بازیابی
+
+برای سنجش آفلاین، `rag_core.evaluation` قرارداد dataset نسخهٔ ۱ را می‌خواند و نتایج هر adapter را با شناسهٔ پایدار سندها امتیاز می‌دهد. هر query باید `id`، `text`، `category`، `answerable` و نگاشت `relevant` داشته باشد؛ درجهٔ ارتباط هر سند از ۱ تا ۳ است. داده‌ها و متن اسناد را هر پروژه در مخزن خودش نگه می‌دارد.
+
+```python
+from rag_core.evaluation import evaluate_rankings, load_dataset
+
+dataset = load_dataset("benchmarks/datasets/retrieval-v1.json")
+# project_search is the adapter being measured and must return stable doc IDs.
+rankings = {
+    query["id"]: [row["id"] for row in project_search(query["text"])]
+    for query in dataset["queries"]
+}
+report = evaluate_rankings(dataset, rankings)
+```
+
+Recall، MRR و nDCG میانگین macro روی queryهای پاسخ‌پذیر هستند. `empty@K` فقط روی queryهای صریحاً بی‌پاسخ سنجیده می‌شود. شناسه‌های تکراری نتایج یک‌بار شمرده می‌شوند. مجموعه‌های هر پروژه باید مصنوعی یا به‌طور مشخص برای انتشار بی‌خطر شده باشند؛ سنجهٔ بازیابی به‌تنهایی کیفیت پاسخ‌سازی، groundedness یا ایمنی agent را تأیید نمی‌کند.
 
 ## تصمیم معماری
 
